@@ -182,6 +182,28 @@ On Linux, the default C library for a long time was GNU libc, and so when you se
 As of Rubygems 3.3.22, the `gem` and `bundle` tools are able to distinguish platforms by their libc type (e.g., `x86_64-linux-gnu` versus `x86_64-linux-musl`); and `rake-compiler-dock` started to be able to build `musl` native gems as of v1.5.0.
 
 
+#### Minimum glibc version
+
+A precompiled `*-linux-gnu` gem may not load on a system whose glibc is older than the one it was built with. The error looks like this:
+
+``` text
+/lib/x86_64-linux-gnu/libc.so.6: version `GLIBC_2.34' not found
+```
+
+glibc gives each of its symbols a version, and a shared library records the version of each glibc symbol that it uses. The library needs a glibc at least as new as the newest version it records. `objdump` prints these versions for a library in an unpacked gem:
+
+``` sh
+gem unpack rcee_precompiled-*-x86_64-linux-gnu.gem
+objdump -p rcee_precompiled-*/lib/rcee/precompiled/4.1/precompiled.so | grep GLIBC_
+```
+
+The recorded versions come from the glibc in the build image, so they can increase when `rake-compiler-dock` updates its base image, even if your code doesn't change. For example, the images in `rake-compiler-dock` 1.12 have glibc 2.31, and in those images `pthread_create` on `x86_64` is recorded as `GLIBC_2.2.5`. The images in 1.13 have glibc 2.35, and there it is recorded as `GLIBC_2.34`. A gem that calls `pthread_create` and is built with 1.13 will not load on Debian 11 or Ubuntu 20.04, which have glibc 2.31.
+
+glibc 2.35 is the minimum version that [`rake-compiler-dock` 1.13 supports](https://github.com/rake-compiler/rake-compiler-dock#linux-gnu-minimum-glibc-version), but the minimum for your gem depends on which functions it calls. This gem calls only old functions, so it still loads on much older systems: the newest version it records on any platform is 2.17.
+
+To find out when this changes, CI runs [`bin/test-gem-glibc`](bin/test-gem-glibc), which compares the version that each library needs with an expected version. If the minimum increases, tell your users.
+
+
 ## Testing
 
 See [.github/workflows/precompiled.yml](../.github/workflows/precompiled.yml)
@@ -196,6 +218,7 @@ Key things to note:
 Note that there's additional complexity because of how we test:
 
 - see new script bin/test-gem-build which artificially bumps the VERSION string to double-check we're testing the packaged version of the gem (which the tests output)
+- see new script bin/test-gem-glibc which checks the glibc version that the `*-linux-gnu` gems need
 - see new script bin/test-gem-install which installs the gem, deletes the local source code, and runs the tests against the installed gem
 - the gemspec handles a missing version file (because we delete the local source code during testing)
 

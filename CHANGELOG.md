@@ -12,6 +12,7 @@
 - Drop native support for Ruby 3.2
 - Add native support for Ruby 4.1
 - Update rake-compiler-dock to v1.13.0
+- Test the glibc version that the `*-linux-gnu` native gems require, and document how to find it
 
 
 ## v0.8.1 / 2026-04-16

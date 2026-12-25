@@ -143,6 +143,11 @@ jobs:
           docker run --rm -v $PWD/precompiled:/precompiled -w /precompiled \
             ghcr.io/rake-compiler/rake-compiler-dock-image:${{ needs.rcd_image_version.outputs.rcd_image_version }}-mri-${{ matrix.platform }} \
             ./bin/test-gem-build gems ${{ matrix.platform }}
+      - if: endsWith(matrix.platform, '-linux-gnu')
+        run: |
+          docker run --rm -v $PWD/precompiled:/precompiled -w /precompiled \
+            ghcr.io/rake-compiler/rake-compiler-dock-image:${{ needs.rcd_image_version.outputs.rcd_image_version }}-mri-${{ matrix.platform }} \
+            bash -c "./bin/test-gem-glibc gems/*.gem"
       - uses: actions/upload-artifact@v4
         with:
           name: "cruby-${{ matrix.platform }}-gem"
