@@ -1,5 +1,19 @@
 # Changelog
 
+## next / unreleased
+
+### General changes
+
+- All gems now require Ruby >= 3.3
+
+
+### `precompiled`
+
+- Drop native support for Ruby 3.2
+- Add native support for Ruby 4.1
+- Update rake-compiler-dock to v1.13.0
+
+
 ## v0.8.1 / 2026-04-16
 
 ### `precompiled`

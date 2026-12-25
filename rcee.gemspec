@@ -11,7 +11,7 @@ Gem::Specification.new do |spec|
   spec.summary       = "Meta-gem to install all example gems in the RCEE suite."
   spec.description   = "Part of a project to explain how Ruby C extensions work."
   spec.homepage      = "https://github.com/flavorjones/ruby-c-extensions-explained"
-  spec.required_ruby_version = ">= 2.6.0"
+  spec.required_ruby_version = ">= 3.3.0"
   spec.license = "MIT"
 
   spec.add_dependency "rcee_isolated", "= #{rcee_version}"
