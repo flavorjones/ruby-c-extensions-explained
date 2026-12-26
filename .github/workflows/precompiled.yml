@@ -189,7 +189,7 @@ jobs:
           - { runon: "ubuntu-24.04-arm", platform: aarch64-linux-musl, docker_platform: "--platform=linux/arm64" }
           - { runon: "ubuntu-24.04-arm", platform: arm-linux-gnu,      docker_platform: "--platform=linux/arm/v7" }
           - { runon: "ubuntu-24.04-arm", platform: arm-linux-musl,     docker_platform: "--platform=linux/arm/v7" }
-          - { runon: "ubuntu-latest",    platform: x86-linux-gnu,      docker_platform: "--platform=linux/386" }
+          - { runon: "ubuntu-24.04",     platform: x86-linux-gnu,      docker_platform: "--platform=linux/386" }
           - { runon: "ubuntu-latest",    platform: x86-linux-musl,     docker_platform: "--platform=linux/386" }
     runs-on: ${{ matrix.runon }}
     steps:
