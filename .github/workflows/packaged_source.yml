@@ -25,9 +25,6 @@ jobs:
       matrix:
         ruby: ["3.3", "3.4", "4.0", "4.1", "head"]
         runs-on: ["ubuntu-latest", "macos-latest", "windows-latest"]
-        exclude:
-          # until RubyInstaller releases Ruby 4.1
-          - { runs-on: "windows-latest", ruby: "4.1" }
     runs-on: ${{matrix.runs-on}}
     steps:
       - uses: actions/checkout@v4
