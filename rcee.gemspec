@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 Gem::Specification.new do |spec|
-  rcee_version = "0.8.1"
+  rcee_version = "0.9.0"
 
   spec.name          = "rcee"
   spec.version       = rcee_version
