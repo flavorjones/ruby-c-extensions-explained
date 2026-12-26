@@ -1,0 +1,45 @@
+#! /usr/bin/env ruby
+# frozen_string_literal: true
+#
+#  run as part of CI
+#
+#  check which version of glibc is required by the libraries in a precompiled *-linux-gnu gem
+#
+require "minitest/autorun"
+require "rubygems/package"
+require "tmpdir"
+
+abort("usage: #{File.basename($0)} <gem_file>") unless ARGV.length == 1
+gem_path = ARGV.shift
+
+# These may change when rake-compiler-dock updates its base image, or when the extension calls new
+# functions. If they do, make sure your users can accept the new versions, then update them here.
+EXPECTED_GLIBC_VERSIONS = {
+  "aarch64-linux-gnu" => "2.17",
+  "arm-linux-gnu" => "2.4",
+  "x86-linux-gnu" => "2.4",
+  "x86_64-linux-gnu" => "2.14",
+}
+
+package = Gem::Package.new(gem_path)
+platform = package.spec.platform.to_s
+
+describe "glibc version required by #{File.basename(gem_path)}" do
+  libraries = package.contents.grep(/\.so\z/)
+
+  it "contains shared libraries" do
+    refute_empty(libraries)
+  end
+
+  libraries.each do |library|
+    it "is the expected version for #{library}" do
+      Dir.mktmpdir do |dir|
+        package.extract_files(dir)
+        headers = IO.popen(["objdump", "-p", File.join(dir, library)], &:read)
+        required = headers.scan(/\bGLIBC_([\d.]+)/).flatten.max_by { |v| Gem::Version.new(v) }
+
+        assert_equal(EXPECTED_GLIBC_VERSIONS.fetch(platform), required)
+      end
+    end
+  end
+end

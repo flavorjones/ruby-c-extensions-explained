@@ -22,8 +22,8 @@ jobs:
   ruby_versions:
     outputs:
       # these are usually the same, but are different once we get to ruby release candidates
-      setup_ruby: "['3.2', '3.3', '3.4', '4.0']"
-      image_tag:  "['3.2', '3.3', '3.4', '4.0']"
+      setup_ruby: "['3.3', '3.4', '4.0', '4.1']"
+      image_tag:  "['3.3', '3.4', '4.0', '4.1']"
     runs-on: ubuntu-latest
     steps:
       - run: echo "generating rubies ..."
@@ -34,7 +34,7 @@ jobs:
       rcd_image_version: ${{steps.rcd_image_version.outputs.rcd_image_version}}
     steps:
       - uses: actions/checkout@v4
-      - uses: ruby/setup-ruby@d3e3bd032ad2222a8ac878bbccf2aba78864e134
+      - uses: ruby/setup-ruby@v1
         with:
           working-directory: precompiled
           ruby-version: "3.4"
@@ -51,6 +51,9 @@ jobs:
       matrix:
         runs-on: ["ubuntu-latest", "macos-latest", "windows-latest"]
         ruby: ${{ fromJSON(needs.ruby_versions.outputs.setup_ruby) }}
+        exclude:
+          # until RubyInstaller releases Ruby 4.1
+          - { runs-on: "windows-latest", ruby: "4.1" }
     runs-on: ${{matrix.runs-on}}
     steps:
       # git crlf needed to apply patches cleanly on windows runners
@@ -60,7 +63,7 @@ jobs:
           git config --system core.autocrlf false
           git config --system core.eol lf
       - uses: actions/checkout@v4
-      - uses: ruby/setup-ruby@d3e3bd032ad2222a8ac878bbccf2aba78864e134
+      - uses: ruby/setup-ruby@v1
         with:
           working-directory: precompiled
           ruby-version: ${{matrix.ruby}}
@@ -80,7 +83,7 @@ jobs:
         with:
           path: precompiled/ports/archives
           key: archives-ubuntu-${{hashFiles('precompiled/ext/precompiled/extconf.rb')}}
-      - uses: ruby/setup-ruby@d3e3bd032ad2222a8ac878bbccf2aba78864e134
+      - uses: ruby/setup-ruby@v1
         with:
           working-directory: precompiled
           ruby-version: "3.4"
@@ -100,10 +103,13 @@ jobs:
       matrix:
         os: ["ubuntu-latest", "macos-15", "windows-latest"]
         ruby: ${{ fromJSON(needs.ruby_versions.outputs.setup_ruby) }}
+        exclude:
+          # until RubyInstaller releases Ruby 4.1
+          - { os: "windows-latest", ruby: "4.1" }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - uses: ruby/setup-ruby@d3e3bd032ad2222a8ac878bbccf2aba78864e134
+      - uses: ruby/setup-ruby@v1
         with:
           working-directory: precompiled
           ruby-version: "${{ matrix.ruby }}"
@@ -143,6 +149,11 @@ jobs:
           docker run --rm -v $PWD/precompiled:/precompiled -w /precompiled \
             ghcr.io/rake-compiler/rake-compiler-dock-image:${{ needs.rcd_image_version.outputs.rcd_image_version }}-mri-${{ matrix.platform }} \
             ./bin/test-gem-build gems ${{ matrix.platform }}
+      - if: endsWith(matrix.platform, '-linux-gnu')
+        run: |
+          docker run --rm -v $PWD/precompiled:/precompiled -w /precompiled \
+            ghcr.io/rake-compiler/rake-compiler-dock-image:${{ needs.rcd_image_version.outputs.rcd_image_version }}-mri-${{ matrix.platform }} \
+            bash -c "./bin/test-gem-glibc gems/*.gem"
       - uses: actions/upload-artifact@v4
         with:
           name: "cruby-${{ matrix.platform }}-gem"
@@ -166,6 +177,8 @@ jobs:
         ruby: ${{ fromJSON(needs.ruby_versions.outputs.image_tag) }}
         include:
           - { runon: "ubuntu-latest", platform: x86_64-linux-gnu }
+          # temporary images, until Docker Hub has both ruby:4.1 and ruby:4.1-alpine
+          - { ruby: "4.1", docker_image: "ghcr.io/flavorjones/ruby-test" }
           # declare docker image for each platform
           - { runon: "ubuntu-latest", platform: aarch64-linux-musl, docker_tag: "-alpine", bootstrap: "apk add bash &&" }
           - { runon: "ubuntu-latest", platform: arm-linux-musl,     docker_tag: "-alpine", bootstrap: "apk add bash &&" }
@@ -176,7 +189,7 @@ jobs:
           - { runon: "ubuntu-24.04-arm", platform: aarch64-linux-musl, docker_platform: "--platform=linux/arm64" }
           - { runon: "ubuntu-24.04-arm", platform: arm-linux-gnu,      docker_platform: "--platform=linux/arm/v7" }
           - { runon: "ubuntu-24.04-arm", platform: arm-linux-musl,     docker_platform: "--platform=linux/arm/v7" }
-          - { runon: "ubuntu-latest",    platform: x86-linux-gnu,      docker_platform: "--platform=linux/386" }
+          - { runon: "ubuntu-24.04",     platform: x86-linux-gnu,      docker_platform: "--platform=linux/386" }
           - { runon: "ubuntu-latest",    platform: x86-linux-musl,     docker_platform: "--platform=linux/386" }
     runs-on: ${{ matrix.runon }}
     steps:
@@ -185,9 +198,24 @@ jobs:
         with:
           name: cruby-${{ matrix.platform }}-gem
           path: precompiled/gems
+      # some ubuntu-24.04-arm hosts cannot execute 32-bit ARM binaries natively
+      - name: Check for native 32-bit ARM support
+        id: arm32
+        if: startsWith(matrix.platform, 'arm-linux')
+        run: |
+          if docker run --rm ${{ matrix.docker_platform }} ${{ matrix.docker_image || 'ruby' }}:${{ matrix.ruby }}${{ matrix.docker_tag }} true ; then
+            echo "native=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "native=false" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.arm32.outputs.native == 'false'
+        uses: docker/setup-qemu-action@v4
+        with:
+          image: docker.io/tonistiigi/binfmt:qemu-v10.2.3@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
+          platforms: arm
       - run: |
           docker run --rm -v $PWD/precompiled:/precompiled -w /precompiled \
-            ${{ matrix.docker_platform }} ruby:${{ matrix.ruby }}${{ matrix.docker_tag }} \
+            ${{ matrix.docker_platform }} ${{ matrix.docker_image || 'ruby' }}:${{ matrix.ruby }}${{ matrix.docker_tag }} \
             sh -c "
               gem update --system &&
               ${{ matrix.bootstrap }}
@@ -209,7 +237,7 @@ jobs:
     runs-on: ${{matrix.os}}
     steps:
       - uses: actions/checkout@v4
-      - uses: ruby/setup-ruby@d3e3bd032ad2222a8ac878bbccf2aba78864e134
+      - uses: ruby/setup-ruby@v1
         with:
           ruby-version: "${{matrix.ruby}}"
       - uses: actions/download-artifact@v4
@@ -225,10 +253,13 @@ jobs:
       fail-fast: false
       matrix:
         ruby: ${{ fromJSON(needs.ruby_versions.outputs.setup_ruby) }}
+        exclude:
+          # until RubyInstaller releases Ruby 4.1
+          - { ruby: "4.1" }
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
-      - uses: ruby/setup-ruby@d3e3bd032ad2222a8ac878bbccf2aba78864e134
+      - uses: ruby/setup-ruby@v1
         with:
           ruby-version: "${{matrix.ruby}}"
       - uses: actions/download-artifact@v4
