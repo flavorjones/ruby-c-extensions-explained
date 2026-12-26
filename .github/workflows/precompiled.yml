@@ -198,6 +198,21 @@ jobs:
         with:
           name: cruby-${{ matrix.platform }}-gem
           path: precompiled/gems
+      # some ubuntu-24.04-arm hosts cannot execute 32-bit ARM binaries natively
+      - name: Check for native 32-bit ARM support
+        id: arm32
+        if: startsWith(matrix.platform, 'arm-linux')
+        run: |
+          if docker run --rm ${{ matrix.docker_platform }} ${{ matrix.docker_image || 'ruby' }}:${{ matrix.ruby }}${{ matrix.docker_tag }} true ; then
+            echo "native=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "native=false" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.arm32.outputs.native == 'false'
+        uses: docker/setup-qemu-action@v4
+        with:
+          image: docker.io/tonistiigi/binfmt:qemu-v10.2.3@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
+          platforms: arm
       - run: |
           docker run --rm -v $PWD/precompiled:/precompiled -w /precompiled \
             ${{ matrix.docker_platform }} ${{ matrix.docker_image || 'ruby' }}:${{ matrix.ruby }}${{ matrix.docker_tag }} \
